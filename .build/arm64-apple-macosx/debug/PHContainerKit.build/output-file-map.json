@@ -1,0 +1,19 @@
+{
+  "": {
+    "swift-dependencies": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/master.swiftdeps"
+  },
+  "/Users/suykorng/Developer/iBoard/PHContainerKit/Sources/PHContainerKit/MainContainerCore.swift": {
+    "dependencies": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/MainContainerCore.d",
+    "object": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/MainContainerCore.swift.o",
+    "swiftmodule": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/MainContainerCore~partial.swiftmodule",
+    "swift-dependencies": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/MainContainerCore.swiftdeps",
+    "diagnostics": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/MainContainerCore.dia"
+  },
+  "/Users/suykorng/Developer/iBoard/PHContainerKit/Sources/PHContainerKit/SideContainerViewController.swift": {
+    "dependencies": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/SideContainerViewController.d",
+    "object": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/SideContainerViewController.swift.o",
+    "swiftmodule": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/SideContainerViewController~partial.swiftmodule",
+    "swift-dependencies": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/SideContainerViewController.swiftdeps",
+    "diagnostics": "/Users/suykorng/Developer/iBoard/PHContainerKit/.build/arm64-apple-macosx/debug/PHContainerKit.build/SideContainerViewController.dia"
+  }
+}
