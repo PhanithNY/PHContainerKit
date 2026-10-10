@@ -79,10 +79,17 @@ final class HomeViewController: UIViewController {
 ### 3) Configuration
 
 `SideContainerViewController` supports:
-- `cornerRadius`: applies rounded corners to left/main/right controller views.
+- `cornerRadius`: fixed radius for left/main/right controller views (also the fallback on older systems).
+- `usesConcentricCorners`: opt in to independent, window-concentric corners on iOS 26+. Defaults to `false` for compatibility. The stationary container resolves all four radii, and the panels keep those radii while sliding. Their existing rounded-edge selection is preserved. iOS 12–25 continues to use `cornerRadius`.
+
 - `drawerWidth`: side panel width ratio (`0.4...1.0`).
 - `animationDuration`, `animationOptions`, `dampingAnimation`.
 - `setPanEnabled(_:)` to enable/disable pan gesture handling.
+
+```swift
+root.cornerRadius = 16 // Fallback on older systems.
+root.usesConcentricCorners = true
+```
 
 ### 4) Lifecycle Helper (Optional)
 ```swift

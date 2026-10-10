@@ -23,6 +23,13 @@ public final class SideContainerViewController: UIViewController, MainContainerR
     }
   }
   
+  /// Resolves each window corner independently on iOS 26 and later.
+  /// Panel radii follow the container, not their animated positions. Earlier
+  /// systems (and views not attached to a window) use `cornerRadius`.
+  public var usesConcentricCorners: Bool = false {
+    didSet { applyCornerRadius() }
+  }
+
   public var allowStatusBarToMove: Bool = true {
     didSet {
       if style == .drawer && allowStatusBarToMove {
@@ -107,7 +114,11 @@ public final class SideContainerViewController: UIViewController, MainContainerR
   }
   
   public override func loadView() {
-    super.loadView()
+    let containerView = CornerResolvingView()
+    containerView.radiiDidChange = { [weak self] in
+      self?.applyCornerRadius()
+    }
+    view = containerView
     configureViewControllers()
     addPan()
   }
@@ -366,24 +377,37 @@ public final class SideContainerViewController: UIViewController, MainContainerR
   }
   
   private func applyCornerRadius() {
+    let containerView = viewIfLoaded as? CornerResolvingView
+    containerView?.usesConcentricCorners = usesConcentricCorners
+    let radii = usesConcentricCorners ? containerView?.resolvedRadii : nil
     let radius = max(0, cornerRadius)
-    
-    let leftLayer = leftViewController.view.layer
-    leftLayer.cornerRadius = radius
-    leftLayer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-    leftLayer.masksToBounds = radius > 0
-    
-    let mainLayer = mainViewController.view.layer
-    mainLayer.cornerRadius = radius
-    mainLayer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner]
-    mainLayer.masksToBounds = radius > 0
-    
-    let rightLayer = rightViewController.view.layer
-    rightLayer.cornerRadius = radius
-    rightLayer.maskedCorners = [.layerMinXMinYCorner, .layerMinXMaxYCorner]
-    rightLayer.masksToBounds = radius > 0
+
+    applyCorners(to: leftViewController.view, radii: radii, fallback: radius,
+                 corners: [.layerMaxXMinYCorner, .layerMaxXMaxYCorner])
+    applyCorners(to: mainViewController.view, radii: radii, fallback: radius,
+                 corners: [.layerMinXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMinYCorner, .layerMaxXMaxYCorner])
+    applyCorners(to: rightViewController.view, radii: radii, fallback: radius,
+                 corners: [.layerMinXMinYCorner, .layerMinXMaxYCorner])
   }
-  
+
+  private func applyCorners(to panel: UIView, radii: ContainerCornerRadii?, fallback: CGFloat, corners: CACornerMask) {
+    let resolved = radii ?? ContainerCornerRadii(uniform: fallback)
+    panel.layer.maskedCorners = corners
+    if #available(iOS 26.0, *) {
+      // Fixed values move with the panel, preserving its shape throughout a pan
+      // or spring animation. The stationary container resolves the dynamic radii.
+      panel.cornerConfiguration = .corners(
+        topLeftRadius: .fixed(corners.contains(.layerMinXMinYCorner) ? resolved.topLeft : 0),
+        topRightRadius: .fixed(corners.contains(.layerMaxXMinYCorner) ? resolved.topRight : 0),
+        bottomLeftRadius: .fixed(corners.contains(.layerMinXMaxYCorner) ? resolved.bottomLeft : 0),
+        bottomRightRadius: .fixed(corners.contains(.layerMaxXMaxYCorner) ? resolved.bottomRight : 0)
+      )
+    } else {
+      panel.layer.cornerRadius = fallback
+    }
+    panel.clipsToBounds = resolved.maximum > 0
+  }
+
   private func viewController(for tab: ContainerTabLocation) -> UIViewController {
     switch tab {
     case .left:
