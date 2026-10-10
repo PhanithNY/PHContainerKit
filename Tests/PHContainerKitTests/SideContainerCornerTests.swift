@@ -129,6 +129,8 @@ final class SideContainerCornerTests: XCTestCase {
       host.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 24, bottom: 0, right: 60)
       window.rootViewController = host
       let contents = (0..<3).map { _ in makeScrollableContent() }
+      let contentInsets = UIEdgeInsets(top: 4, left: 5, bottom: 6, right: 8)
+      for content in contents { content.controller.additionalSafeAreaInsets = contentInsets }
       let navigationControllers = contents.map { UINavigationController(rootViewController: $0.controller) }
       let callerInsets = UIEdgeInsets(top: 8, left: 7, bottom: 11, right: 9)
       for navigation in navigationControllers { navigation.additionalSafeAreaInsets = callerInsets }
@@ -154,6 +156,8 @@ final class SideContainerCornerTests: XCTestCase {
           content.controller.view.layoutIfNeeded()
           XCTAssertEqual(content.box.bounds.width, initialWidths[index], accuracy: 0.01, file: file, line: line)
           XCTAssertEqual(navigationControllers[index].view.bounds.size, initialSizes[index], file: file, line: line)
+          XCTAssertEqual(content.controller.additionalSafeAreaInsets.top, contentInsets.top, file: file, line: line)
+          XCTAssertEqual(content.controller.additionalSafeAreaInsets.bottom, contentInsets.bottom, file: file, line: line)
           XCTAssertEqual(navigationControllers[index].additionalSafeAreaInsets.top, callerInsets.top, file: file, line: line)
           XCTAssertEqual(navigationControllers[index].additionalSafeAreaInsets.bottom, callerInsets.bottom, file: file, line: line)
         }
@@ -189,6 +193,12 @@ final class SideContainerCornerTests: XCTestCase {
       assertStableContent()
       XCTAssertEqual(container.tabLocation, .center)
       XCTAssertEqual(navigationControllers[1].additionalSafeAreaInsets, callerInsets)
+      XCTAssertEqual(contents[1].controller.additionalSafeAreaInsets, contentInsets)
+      container.view.removeFromSuperview()
+      window.layoutIfNeeded()
+      for content in contents {
+        XCTAssertEqual(content.controller.additionalSafeAreaInsets, contentInsets, "Detach must remove only the container's content compensation")
+      }
     }
   }
 

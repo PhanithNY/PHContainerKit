@@ -82,6 +82,13 @@ public final class SideContainerViewController: UIViewController, MainContainerR
   private weak var disappearingViewController: UIViewController?
   private var lastLaidOutSize: CGSize = .zero
   private var safeAreaCompensations: [ObjectIdentifier: UIEdgeInsets] = [:]
+  private struct ContentSafeAreaCompensation {
+    weak var controller: UIViewController?
+    var insets: UIEdgeInsets
+    var observer: ContentSafeAreaObserver
+  }
+  private var isUpdatingContentSafeAreas = false
+  private var contentSafeAreaCompensations: [ObjectIdentifier: ContentSafeAreaCompensation] = [:]
   
   private lazy var transparentView: UIView = {
     let view = UIView()
@@ -146,6 +153,9 @@ public final class SideContainerViewController: UIViewController, MainContainerR
   }
   
   deinit {
+    for compensation in contentSafeAreaCompensations.values {
+      restoreContentSafeArea(compensation)
+    }
     removeChildController(vc: mainViewController)
     removeChildController(vc: leftViewController)
     removeChildController(vc: rightViewController)
@@ -293,6 +303,67 @@ public final class SideContainerViewController: UIViewController, MainContainerR
         controller.additionalSafeAreaInsets = additional
       }
     }
+    updateNavigationContentSafeAreas()
+  }
+
+  /// On Duo, UIKit projects the system's horizontal occlusions directly into
+  /// navigation content, bypassing the navigation controller's stable insets.
+  /// Keep full-width content aligned with its panel's safe area while it slides.
+  private func updateNavigationContentSafeAreas() {
+    guard #available(iOS 27.1, *), !isUpdatingContentSafeAreas else { return }
+    isUpdatingContentSafeAreas = true
+    defer { isUpdatingContentSafeAreas = false }
+    var retained = Set<ObjectIdentifier>()
+    for panelController in [leftViewController, mainViewController, rightViewController] {
+      guard let navigation = panelController as? UINavigationController,
+            let panel = navigation.viewIfLoaded, panel.window != nil else { continue }
+      for controller in navigation.viewControllers {
+        guard let content = controller.viewIfLoaded,
+              controller.parent === navigation,
+              abs(content.bounds.width - panel.bounds.width) < 0.5 else { continue }
+        let key = ObjectIdentifier(controller)
+        retained.insert(key)
+        let previous = contentSafeAreaCompensations[key]?.insets ?? .zero
+        var additional = controller.additionalSafeAreaInsets
+        let observer: ContentSafeAreaObserver
+        if let existing = contentSafeAreaCompensations[key]?.observer {
+          observer = existing
+        } else {
+          observer = ContentSafeAreaObserver(frame: content.bounds)
+          observer.isUserInteractionEnabled = false
+          observer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+          observer.didChange = { [weak self] in self?.updateNavigationContentSafeAreas() }
+          content.insertSubview(observer, at: 0)
+        }
+        let actual = content.safeAreaInsets
+        let desiredLeft = max(0, panel.safeAreaInsets.left + additional.left - previous.left)
+        let desiredRight = max(0, panel.safeAreaInsets.right + additional.right - previous.right)
+        let compensation = UIEdgeInsets(top: 0,
+          left: previous.left + desiredLeft - actual.left,
+          bottom: 0, right: previous.right + desiredRight - actual.right)
+        additional.left += compensation.left - previous.left
+        additional.right += compensation.right - previous.right
+        contentSafeAreaCompensations[key] = ContentSafeAreaCompensation(controller: controller, insets: compensation, observer: observer)
+        if controller.additionalSafeAreaInsets != additional {
+          controller.additionalSafeAreaInsets = additional
+        }
+      }
+    }
+    for key in contentSafeAreaCompensations.keys.filter({ !retained.contains($0) }) {
+      if let compensation = contentSafeAreaCompensations.removeValue(forKey: key) {
+        restoreContentSafeArea(compensation)
+      }
+    }
+  }
+
+  private func restoreContentSafeArea(_ compensation: ContentSafeAreaCompensation) {
+    compensation.observer.didChange = nil
+    compensation.observer.removeFromSuperview()
+    guard let controller = compensation.controller else { return }
+    var additional = controller.additionalSafeAreaInsets
+    additional.left -= compensation.insets.left
+    additional.right -= compensation.insets.right
+    controller.additionalSafeAreaInsets = additional
   }
   
   private func addPan() {
@@ -510,6 +581,25 @@ extension SideContainerViewController: UIGestureRecognizerDelegate {
   
   public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer) -> Bool {
     gestureRecognizer is UIPanGestureRecognizer && otherGestureRecognizer is UIScreenEdgePanGestureRecognizer
+  }
+}
+
+private final class ContentSafeAreaObserver: UIView {
+  var didChange: (() -> Void)?
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    didChange?()
+  }
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    didChange?()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    didChange?()
   }
 }
 #endif

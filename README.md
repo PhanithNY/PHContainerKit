@@ -123,3 +123,5 @@ Run package tests:
 cd PHContainerKit
 swift test
 ```
+
+On iOS 27.1 and later, navigation content also follows the panel's horizontal safe area when system occlusions change during a transition. This preserves content sizing on iPhone Duo without changing top/bottom insets or caller-supplied padding. Content compensation is removed when the panel detaches.
