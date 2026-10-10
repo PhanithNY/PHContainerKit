@@ -81,6 +81,7 @@ public final class SideContainerViewController: UIViewController, MainContainerR
   private weak var appearingViewController: UIViewController?
   private weak var disappearingViewController: UIViewController?
   private var lastLaidOutSize: CGSize = .zero
+  private var safeAreaCompensations: [ObjectIdentifier: UIEdgeInsets] = [:]
   
   private lazy var transparentView: UIView = {
     let view = UIView()
@@ -125,11 +126,18 @@ public final class SideContainerViewController: UIViewController, MainContainerR
   
   public override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    guard view.bounds.size != lastLaidOutSize else { return }
-    lastLaidOutSize = view.bounds.size
-    relayoutForCurrentState()
+    if view.bounds.size != lastLaidOutSize {
+      lastLaidOutSize = view.bounds.size
+      relayoutForCurrentState()
+    }
+    updatePanelSafeAreas()
   }
   
+  public override func viewSafeAreaInsetsDidChange() {
+    super.viewSafeAreaInsetsDidChange()
+    updatePanelSafeAreas()
+  }
+
   public override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
     super.viewWillTransition(to: size, with: coordinator)
     coordinator.animate { [weak self] _ in
@@ -174,6 +182,12 @@ public final class SideContainerViewController: UIViewController, MainContainerR
   }
   
   private func removeChildController(vc: UIViewController) {
+    if let compensation = safeAreaCompensations.removeValue(forKey: ObjectIdentifier(vc)) {
+      var additional = vc.additionalSafeAreaInsets
+      additional.left -= compensation.left
+      additional.right -= compensation.right
+      vc.additionalSafeAreaInsets = additional
+    }
     vc.willMove(toParent: nil)
     vc.view.removeFromSuperview()
     vc.removeFromParent()
@@ -216,9 +230,11 @@ public final class SideContainerViewController: UIViewController, MainContainerR
     guard size.width > 0, size.height > 0 else { return }
     
     let width = drawerWidthPoints
-    leftViewController.view.frame = CGRect(x: -(offset * width), y: 0, width: width, height: size.height)
-    mainViewController.view.frame = CGRect(origin: .zero, size: size)
-    rightViewController.view.frame = CGRect(x: width, y: 0, width: width, height: size.height)
+    // A translated view's frame is not a stable layout input. Bounds and center
+    // preserve the untransformed geometry while its presentation slides.
+    layoutPanel(leftViewController.view, originX: -(offset * width), size: CGSize(width: width, height: size.height))
+    layoutPanel(mainViewController.view, originX: 0, size: size)
+    layoutPanel(rightViewController.view, originX: width, size: CGSize(width: width, height: size.height))
     
     switch tabLocation {
     case .center:
@@ -242,6 +258,41 @@ public final class SideContainerViewController: UIViewController, MainContainerR
     }
     
     applyCornerRadius()
+    updatePanelSafeAreas()
+  }
+
+  private func layoutPanel(_ panel: UIView, originX: CGFloat, size: CGSize) {
+    var bounds = panel.bounds
+    bounds.size = size
+    panel.bounds = bounds
+    panel.center = CGPoint(x: originX + size.width / 2, y: size.height / 2)
+  }
+
+  /// UIKit reduces inherited horizontal safe-area insets as a panel moves away
+  /// from a window edge. Replace that lost padding so child content keeps its
+  /// layout throughout a drag and its completion animation.
+  private func updatePanelSafeAreas() {
+    guard let containerView = viewIfLoaded, containerView.bounds.width > 0 else { return }
+    let insets = containerView.safeAreaInsets
+    for controller in [leftViewController, mainViewController, rightViewController] {
+      guard let panel = controller.viewIfLoaded, panel.superview === containerView else { continue }
+      let rect = containerView.convert(panel.bounds, from: panel)
+      let compensation = UIEdgeInsets(
+        top: 0,
+        left: min(insets.left, max(0, rect.minX - containerView.bounds.minX)),
+        bottom: 0,
+        right: min(insets.right, max(0, containerView.bounds.maxX - rect.maxX))
+      )
+      let key = ObjectIdentifier(controller)
+      let previous = safeAreaCompensations[key] ?? .zero
+      var additional = controller.additionalSafeAreaInsets
+      additional.left += compensation.left - previous.left
+      additional.right += compensation.right - previous.right
+      safeAreaCompensations[key] = compensation
+      if controller.additionalSafeAreaInsets != additional {
+        controller.additionalSafeAreaInsets = additional
+      }
+    }
   }
   
   private func addPan() {
@@ -309,6 +360,7 @@ public final class SideContainerViewController: UIViewController, MainContainerR
       rightViewController.view.transform = transform
       middleTransparentView.alpha = abs(transformPercentage)
     }
+    updatePanelSafeAreas()
   }
   
   private func handleGestureStarted() {
@@ -369,6 +421,7 @@ public final class SideContainerViewController: UIViewController, MainContainerR
         self.rightViewController.view.transform = rightTransform
         self.transparentView.alpha = transparentAlpha
         self.middleTransparentView.alpha = middleAlpha
+        self.updatePanelSafeAreas()
       },
       completion: { [unowned self] _ in
         self.finishAppearanceTransitionIfNeeded()

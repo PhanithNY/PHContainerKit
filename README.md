@@ -86,6 +86,8 @@ final class HomeViewController: UIViewController {
 - `animationDuration`, `animationOptions`, `dampingAnimation`.
 - `setPanEnabled(_:)` to enable/disable pan gesture handling.
 
+Panel content retains its horizontal safe-area padding during interactive dragging and completion animations. The container compensates only the padding lost as a panel moves away from a window edge, retaining the child's existing additional insets. Resizing uses untransformed bounds and centers so previously translated panels return to the correct position.
+
 ```swift
 root.cornerRadius = 16 // Fallback on older systems.
 root.usesConcentricCorners = true
